@@ -85,7 +85,18 @@ CANONICAL_ORIGIN = "https://www.mixioorganic.nl"
 def canonical_redirect():
     if request.method not in ("GET", "HEAD"):
         return
-    path = "/" if request.path == "/index.html" else request.path
+    legacy_paths = {
+        "/index.html": "/",
+        "/contact-us": "/contact.html",
+        "/about-us": "/contact.html",
+        "/the-treatments": "/diensten.html",
+        "/booking-page": "/diensten.html",
+        "/all-mixio-products": "/producten.html",
+        "/terms-and-conditions": "/voorwaarden.html",
+        "/product/8114179/hair-food": "/producten.html",
+        "/cart": "/cart.html",
+    }
+    path = legacy_paths.get(request.path, request.path)
     public_host = request.host.split(":")[0] in {"mixioorganic.nl", "www.mixioorganic.nl"}
     scheme = request.headers.get("X-Forwarded-Proto", request.scheme).split(",")[0].strip()
     if path != request.path or (public_host and (request.host != "www.mixioorganic.nl" or scheme != "https")):
