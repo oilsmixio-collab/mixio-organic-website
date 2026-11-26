@@ -16,7 +16,7 @@ import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
-from flask import Flask, abort, request, jsonify, render_template, send_from_directory
+from flask import Flask, Response, redirect, abort, request, jsonify, render_template, send_from_directory
 from dotenv import load_dotenv
 import markdown
 import requests
@@ -75,6 +75,39 @@ HTML_PAGES = {
 BLOG_DIR = os.path.join(ROOT_DIR, "blog", "posts")
 
 app = Flask(__name__)
+
+
+# Eén voorkeursadres per pagina; lokale previews blijven bereikbaar.
+CANONICAL_ORIGIN = "https://www.mixioorganic.nl"
+
+
+@app.before_request
+def canonical_redirect():
+    if request.method not in ("GET", "HEAD"):
+        return
+    path = "/" if request.path == "/index.html" else request.path
+    public_host = request.host.split(":")[0] in {"mixioorganic.nl", "www.mixioorganic.nl"}
+    scheme = request.headers.get("X-Forwarded-Proto", request.scheme).split(",")[0].strip()
+    if path != request.path or (public_host and (request.host != "www.mixioorganic.nl" or scheme != "https")):
+        target = (CANONICAL_ORIGIN if public_host else "") + path
+        if request.query_string:
+            target += "?" + request.query_string.decode("utf-8", errors="replace")
+        return redirect(target, code=301)
+
+
+@app.route("/robots.txt")
+def robots_txt():
+    return Response("User-agent: *\nAllow: /\nSitemap: " + CANONICAL_ORIGIN + "/sitemap.xml\n", mimetype="text/plain")
+
+
+@app.route("/sitemap.xml")
+def sitemap_xml():
+    from xml.sax.saxutils import escape
+    paths = ["/", "/producten.html", "/diensten.html", "/contact.html",
+             "/privacybeleid.html", "/voorwaarden.html", "/blog"]
+    paths += ["/blog/" + post["slug"] for post in load_blog_posts()]
+    entries = "".join("<url><loc>" + escape(CANONICAL_ORIGIN + path) + "</loc></url>" for path in paths)
+    return Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>', mimetype="application/xml")
 
 
 # ---------- Blog (markdown-bestanden in blog/posts/, geen database nodig) ----------
